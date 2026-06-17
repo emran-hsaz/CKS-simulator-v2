@@ -1,0 +1,55 @@
+#!/bin/bash
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+QUESTIONS_DIR="$SCRIPT_DIR/questions"
+RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[1;33m'; CYAN='\033[0;36m'; BOLD='\033[1m'; NC='\033[0m'
+
+total_score=0; total_marks=0
+declare -a results
+
+echo ""
+echo -e "${BOLD}${CYAN}╔══════════════════════════════════════════════════════╗${NC}"
+echo -e "${BOLD}${CYAN}║            CKS Exam Simulator 3 — Full Check           ║${NC}"
+echo -e "${BOLD}${CYAN}╚══════════════════════════════════════════════════════╝${NC}"
+echo ""
+
+q_num=0
+for qdir in "$QUESTIONS_DIR"/Q*/; do
+  ((q_num++))
+  check="$qdir/check.sh"
+  [ ! -f "$check" ] && continue
+  marks=$(grep -m1 "^MARKS=" "$check" 2>/dev/null | cut -d= -f2); marks=${marks:-0}
+  title=$(head -1 "$qdir/QUESTION.md" 2>/dev/null | sed 's/^# //')
+  output=$(bash "$check" 2>/dev/null)
+  score_line=$(echo "$output" | grep -o "Score: [0-9]*/[0-9]*" | head -1)
+  got=$(echo "$score_line" | cut -d' ' -f2 | cut -d'/' -f1); got=${got:-0}
+  total_score=$((total_score + got))
+  total_marks=$((total_marks + marks))
+  if [ "$got" -eq "$marks" ]; then status="${GREEN}✔ PASS${NC}"
+  elif [ "$got" -gt 0 ]; then    status="${YELLOW}~ PART${NC}"
+  else                            status="${RED}✘ FAIL${NC}"; fi
+  results+=("$q_num|$title|$got|$marks|$status")
+done
+
+echo -e "${BOLD}Results${NC}"
+echo -e "${CYAN}────────────────────────────────────────────────────────${NC}"
+printf "  %-4s %-46s %s\n" "Q#" "Title" "Score"
+echo -e "${CYAN}────────────────────────────────────────────────────────${NC}"
+for r in "${results[@]}"; do
+  IFS='|' read -r num title got marks status <<< "$r"
+  if [ "$got" -eq "$marks" ]; then colour=$GREEN
+  elif [ "$got" -gt 0 ]; then      colour=$YELLOW
+  else                              colour=$RED; fi
+  printf "  ${YELLOW}%-4s${NC} %-46s ${colour}%s/%s${NC}\n" "Q${num}" "${title:0:46}" "$got" "$marks"
+done
+echo -e "${CYAN}────────────────────────────────────────────────────────${NC}"
+
+pct=0; [ "$total_marks" -gt 0 ] && pct=$(( total_score * 100 / total_marks ))
+if [ "$pct" -ge 67 ]; then grade_color=$GREEN; grade="PASS"
+elif [ "$pct" -ge 40 ]; then grade_color=$YELLOW; grade="BORDERLINE"
+else grade_color=$RED; grade="FAIL"; fi
+
+echo ""
+echo -e "  ${BOLD}Total Score:  ${grade_color}${total_score} / ${total_marks} (${pct}%) — ${grade}${NC}"
+echo ""
+echo -e "  ${CYAN}CKS passing threshold is 67%${NC}"
+echo ""
